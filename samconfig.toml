@@ -1,0 +1,16 @@
+version = 0.1
+
+[default.global.parameters]
+stack_name = "postalcode-cluster-density"
+region = "ap-northeast-2"
+
+[default.build.parameters]
+use_container = true
+cached = false
+
+[default.deploy.parameters]
+capabilities = "CAPABILITY_IAM"
+confirm_changeset = true
+resolve_s3 = true
+image_repositories = ["PostalcodeClusterDensityFunction=<ACCOUNT_ID>.dkr.ecr.<REGION>.amazonaws.com/<ECR_REPOSITORY>"]
+parameter_overrides = "AthenaResultBucket=\"<ATHENA_QUERY_RESULT_BUCKET>\" AthenaResultPrefix=\"athena-results/\" ResultBucket=\"<RESULT_BUCKET>\" ResultPrefix=\"cluster_density/\""

@@ -1,0 +1,101 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  Postalcode Cluster Density - scheduled Athena query + density metrics
+
+Parameters:
+  AthenaResultBucket:
+    Type: String
+    Description: S3 bucket for Athena query results (OutputLocation)
+  AthenaResultPrefix:
+    Type: String
+    Default: athena-results/
+    Description: Prefix inside AthenaResultBucket (must end with /)
+  ResultBucket:
+    Type: String
+    Description: S3 bucket to upload computed CSV metrics
+  ResultPrefix:
+    Type: String
+    Default: cluster_density/
+    Description: Prefix inside ResultBucket (must end with /)
+
+Globals:
+  Function:
+    Timeout: 900
+    MemorySize: 10240
+    Tracing: Active
+
+Resources:
+  PostalcodeClusterDensityFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+        DockerTag: cluster-density-v1.0
+        DockerContext: ./
+        Dockerfile: Dockerfile
+    Properties:
+      PackageType: Image
+      FunctionName: sample-cluster-density-lambda
+      Environment:
+        Variables:
+          # Athena settings
+          ATHENA_DATABASE: sample_delivery_analytics
+          ATHENA_WORKGROUP: primary
+          # Athena query result output (required)
+          ATHENA_OUTPUT_LOCATION: !Sub "s3://${AthenaResultBucket}/${AthenaResultPrefix}"
+
+          # (optional) metrics output
+          # If set, computed CSV is uploaded here.
+          RESULT_S3_URI: !Sub "s3://${ResultBucket}/${ResultPrefix}"
+
+      Policies:
+        # Athena API permissions
+        - AWSLambdaBasicExecutionRole
+        - Statement:
+            - Effect: Allow
+              Action:
+                - athena:StartQueryExecution
+                - athena:GetQueryExecution
+                - athena:GetQueryResults
+              Resource: '*'
+
+            # Glue Data Catalog read permissions (often required for Athena)
+            - Effect: Allow
+              Action:
+                - glue:GetDatabase
+                - glue:GetDatabases
+                - glue:GetTable
+                - glue:GetTables
+                - glue:GetPartitions
+              Resource: '*'
+
+            # S3 permissions for Athena output + optional result upload
+            - Effect: Allow
+              Action:
+                - s3:ListBucket
+                - s3:GetBucketLocation
+              Resource:
+                - !Sub "arn:aws:s3:::${AthenaResultBucket}"
+                - !Sub "arn:aws:s3:::${ResultBucket}"
+
+            - Effect: Allow
+              Action:
+                - s3:GetObject
+                - s3:PutObject
+                - s3:PutObjectAcl
+              Resource:
+                - !Sub "arn:aws:s3:::${AthenaResultBucket}/*"
+                - !Sub "arn:aws:s3:::${ResultBucket}/*"
+
+      Events:
+        Daily3pmKST:
+          Type: Schedule
+          Properties:
+            Schedule: cron(0 6 * * ? *)   # UTC 06:00 = KST 15:00
+            Name: sample-cluster-density-daily-1500-kst
+            Description: Run cluster density every day at 15:00 KST
+            Enabled: true
+
+Outputs:
+  PostalcodeClusterDensityFunctionArn:
+    Description: PostalcodeClusterDensity Lambda ARN
+    Value: !GetAtt PostalcodeClusterDensityFunction.Arn

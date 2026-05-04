@@ -1,0 +1,7 @@
+boto3
+pandas==2.2.2
+numpy==1.26.4
+pyproj==3.6.1
+shapely==2.1.2
+scipy==1.16.2
+requests
